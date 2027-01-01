@@ -59,6 +59,8 @@ main{max-width:760px;margin:0 auto;padding:18px 16px 110px}h1{font-size:28px;mar
 </section>
 
 <section class="card"><h2>持倉同賺蝕</h2><p class="hint">現價可以隨時改，改完即刻重計市值同賺蝕。</p><div id="holdings"></div></section>
+<section class="card"><h2>股息、代扣稅同其他現金流</h2><p class="hint" id="incomeSummary"></p><div id="income"></div></section>
+<section class="card"><h2>全部交易</h2><p class="hint" id="tradeCount"></p><div id="trades"></div></section>
 <section class="card"><h2>供股記錄</h2><p class="hint" id="count"></p><div id="records"></div></section>
 </main>
 <script>
@@ -103,7 +105,7 @@ const Core={
   return{records:recs,prices};
  },
  parseTemplate(sheets){
-  let recs=[],prices={};
+  let recs=[],prices={},trades=[],income=[];
   Object.keys(sheets).forEach(name=>{
    const rows=sheets[name];if(!rows.length)return;
    const head=rows[0].map(x=>String(x||'').trim());
@@ -112,11 +114,41 @@ const Core={
     rows.slice(1).forEach(r=>{const sym=String(r[idx('股票代號')]||'').trim().toUpperCase();if(!sym)return;
      recs.push({date:String(r[idx('日期')]||'').slice(0,10),symbol:sym,amount:Core.num(r[idx('供款金額')]),price:Core.num(r[idx('買入價')]),shares:Core.num(r[idx('股數')]),fee:Core.num(r[idx('手續費')]),note:String(r[idx('備註')]||'')});});
    }
+   if(idx('方向')>=0&&idx('股票代號')>=0){
+    rows.slice(1).forEach(r=>{const sym=String(r[idx('股票代號')]||'').trim().toUpperCase();if(!sym)return;
+     trades.push({date:String(r[idx('日期')]||'').slice(0,10),symbol:sym,shares:Core.num(r[idx('股數')]),price:Core.num(r[idx('價格')]),proceeds:Core.num(r[idx('金額')]),fee:Core.num(r[idx('手續費')]),realized:Core.num(r[idx('已實現損益')]),code:String(r[idx('代碼')]||'')});});
+   }
+   if(idx('類型')>=0&&idx('描述')>=0&&idx('金額')>=0){
+    rows.slice(1).forEach(r=>{if(!r[idx('日期')])return;income.push({type:String(r[idx('類型')]||''),date:String(r[idx('日期')]||'').slice(0,10),desc:String(r[idx('描述')]||''),amount:Core.num(r[idx('金額')])});});
+   }
    if(idx('股票代號')>=0&&idx('現價')>=0&&idx('日期')<0){
     rows.slice(1).forEach(r=>{const sym=String(r[idx('股票代號')]||'').trim().toUpperCase();if(sym&&Core.num(r[idx('現價')])>0)prices[sym]=Core.num(r[idx('現價')]);});
    }
   });
   return{records:recs,prices};
+ },
+ parseIBFull(rows){
+  const trades=[],income=[];
+  rows.forEach(r=>{
+   if(r[0]==='交易'&&r[1]==='Data'&&r[3]==='股票'){
+    trades.push({date:String(r[6]||'').slice(0,10),symbol:String(r[5]||'').trim().toUpperCase(),shares:Core.num(r[7]),price:Core.num(r[8]),proceeds:Core.num(r[10]),fee:Math.abs(Core.num(r[11])),realized:Core.num(r[13]),code:String(r[15]||'')});
+   }
+   if((r[0]==='股息'||r[0]==='代扣稅'||r[0]==='利息'||r[0]==='費用')&&r[1]==='Data'){
+    const isFee=r[0]==='費用';
+    income.push({type:r[0],date:String(isFee?r[4]:r[3]||'').slice(0,10),desc:String(isFee?r[5]:r[4]||''),amount:Core.num(isFee?r[6]:r[5])});
+   }
+  });
+  return{trades,income};
+ },
+ summarizeTrades(trades,prices){
+  const by={};
+  [...trades].sort((a,b)=>a.date.localeCompare(b.date)).forEach(t=>{
+   const h=by[t.symbol]=by[t.symbol]||{symbol:t.symbol,shares:0,cost:0,count:0,realized:0};
+   h.count++;h.realized+=t.realized||0;
+   if(t.shares>0){h.shares+=t.shares;h.cost+=Math.abs(t.proceeds)+t.fee;}
+   else if(t.shares<0&&h.shares>0){const avg=h.cost/h.shares;h.cost-=avg*Math.min(-t.shares,h.shares);h.shares+=t.shares;if(h.shares<0.000001){h.shares=0;h.cost=0;}}
+  });
+  return Object.values(by).map(h=>{h.avg=h.shares?h.cost/h.shares:0;h.price=prices[h.symbol]||0;h.value=h.shares*h.price;h.pl=h.value-h.cost;h.pct=h.cost?h.pl/h.cost*100:0;return h}).sort((a,b)=>b.value-a.value||b.cost-a.cost);
  },
  summarize(records,prices){
   const by={};
@@ -125,20 +157,20 @@ const Core={
  }
 };
 const App={
- records:[],prices:{},hide:false,
+ records:[],prices:{},trades:[],income:[],hide:false,
  init(){
-  try{this.records=JSON.parse(localStorage.getItem('dca_records')||'[]');this.prices=JSON.parse(localStorage.getItem('dca_prices')||'{}');this.hide=localStorage.getItem('dca_hide')==='1';this.applyTheme(localStorage.getItem('dca_theme')||'#16324f',false);}catch(e){}
+  try{this.records=JSON.parse(localStorage.getItem('dca_records')||'[]');this.prices=JSON.parse(localStorage.getItem('dca_prices')||'{}');this.trades=JSON.parse(localStorage.getItem('dca_trades')||'[]');this.income=JSON.parse(localStorage.getItem('dca_income')||'[]');this.hide=localStorage.getItem('dca_hide')==='1';this.applyTheme(localStorage.getItem('dca_theme')||'#16324f',false);}catch(e){}
   document.getElementById('fDate').value=new Date().toISOString().slice(0,10);
   document.getElementById('file').addEventListener('change',e=>this.importFile(e.target.files[0]));
   this.syncHide();this.render();
   let p=8;const t=setInterval(()=>{p=Math.min(100,p+23);document.getElementById('cliprect').setAttribute('width',40+232*p/100);if(p>=100){clearInterval(t);setTimeout(()=>document.getElementById('intro').classList.add('done'),180);}},110);
  },
- save(){try{localStorage.setItem('dca_records',JSON.stringify(this.records));localStorage.setItem('dca_prices',JSON.stringify(this.prices));}catch(e){}},
+ save(){try{localStorage.setItem('dca_records',JSON.stringify(this.records));localStorage.setItem('dca_prices',JSON.stringify(this.prices));localStorage.setItem('dca_trades',JSON.stringify(this.trades));localStorage.setItem('dca_income',JSON.stringify(this.income));}catch(e){}},
  money(v){return this.hide?'***':'$'+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})},
  signed(v){return (v>=0?'+':'−')+this.money(Math.abs(v))},
  esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))},
  render(){
-  const hs=Core.summarize(this.records,this.prices);
+  const hs=this.trades.length?Core.summarizeTrades(this.trades,this.prices):Core.summarize(this.records,this.prices);
   const cost=hs.reduce((a,h)=>a+h.cost,0),value=hs.reduce((a,h)=>a+h.value,0),pl=value-cost;
   document.getElementById('totalValue').innerText=this.records.length?this.money(value):'—';
   document.getElementById('totalCost').innerText=this.records.length?this.money(cost):'—';
@@ -148,7 +180,7 @@ const App={
    <div class="holding"><div class="h-head"><span class="sym">${this.esc(h.symbol)}</span><span class="pl ${h.pl>=0?'gain':'loss'}">${this.signed(h.pl)}（${h.pct>=0?'+':''}${h.pct.toFixed(2)}%）</span></div>
    <div class="stats">
     <div><span>累積成本</span><b>${this.money(h.cost)}</b></div><div><span>市值</span><b>${this.money(h.value)}</b></div><div><span>股數</span><b>${h.shares.toFixed(4)}</b></div>
-    <div><span>平均成本價</span><b>${this.money(h.avg)}</b></div><div><span>供款次數</span><b>${h.count} 次</b></div><div><span>每次平均</span><b>${this.money(h.count?h.cost/h.count:0)}</b></div>
+    <div><span>平均成本價</span><b>${this.money(h.avg)}</b></div><div><span>交易次數</span><b>${h.count} 次</b></div><div><span>已實現損益</span><b>${this.signed(h.realized||0)}</b></div>
    </div>
    <div class="price-row"><label>現價 USD<input type="number" inputmode="decimal" value="${h.price||''}" onchange="App.setPrice('${this.esc(h.symbol)}',this.value)"></label></div></div>`).join('')
    :'<div class="empty">未有記錄<br>上面入第一筆，或者匯入 IB 賬單自動抽定期買入。</div>';
@@ -158,6 +190,15 @@ const App={
    <div class="tx"><div><b>${this.esc(r.symbol)}</b> · ${this.esc(r.date)}<small>買入價 ${this.money(r.price)} · ${r.shares.toFixed(4)} 股${r.fee?' · 手續費 '+this.money(r.fee):''}${r.note?' · '+this.esc(r.note):''}</small></div>
    <div style="text-align:right"><b>${this.money(r.amount+r.fee)}</b><br><button class="del" onclick="App.del('${r.id}')">刪除</button></div></div>`).join('')
    :'<div class="empty">未有供股記錄</div>';
+  const div=this.income.filter(x=>x.type==='股息').reduce((a,x)=>a+x.amount,0);
+  const tax=this.income.filter(x=>x.type==='代扣稅').reduce((a,x)=>a+x.amount,0);
+  const other=this.income.filter(x=>x.type!=='股息'&&x.type!=='代扣稅').reduce((a,x)=>a+x.amount,0);
+  document.getElementById('incomeSummary').innerText=this.income.length?('股息 '+this.money(div)+' · 代扣稅 '+this.signed(tax)+' · 股息淨額 '+this.money(div+tax)+' · 利息/費用 '+this.signed(other)):'';
+  const inc=[...this.income].sort((a,b)=>b.date.localeCompare(a.date));
+  document.getElementById('income').innerHTML=inc.length?inc.map(x=>`<div class="tx"><div><b>${this.esc(x.type)}</b> · ${this.esc(x.date)}<small>${this.esc(x.desc)}</small></div><b class="${x.amount>=0?'gain':'loss'}">${this.signed(x.amount)}</b></div>`).join(''):'<div class="empty">未有股息記錄，匯入 IB 賬單就會自動抽。</div>';
+  const tr=[...this.trades].sort((a,b)=>b.date.localeCompare(a.date));
+  document.getElementById('tradeCount').innerText=tr.length?('共 '+tr.length+' 筆，包括買入同賣出'):'';
+  document.getElementById('trades').innerHTML=tr.length?tr.map(t=>`<div class="tx"><div><b>${this.esc(t.symbol)}</b> ${t.shares>=0?'買入':'賣出'} · ${this.esc(t.date)}<small>${Math.abs(t.shares).toFixed(4)} 股 · 價 ${this.money(t.price)}${t.fee?' · 手續費 '+this.money(t.fee):''}${t.realized?' · 已實現 '+this.signed(t.realized):''}</small></div><b>${this.signed(t.proceeds)}</b></div>`).join(''):'<div class="empty">未有交易記錄</div>';
  },
  add(){
   const date=document.getElementById('fDate').value,symbol=document.getElementById('fSymbol').value.trim().toUpperCase();
@@ -182,12 +223,18 @@ const App={
    const buf=await file.arrayBuffer();const wb=XLSX.read(buf,{type:'array',cellDates:true});
    const sheets={};wb.SheetNames.forEach(n=>{sheets[n]=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:null,raw:false});});
    let out=Core.parseTemplate(sheets);
-   if(!out.records.length){const first=sheets[wb.SheetNames[0]]||[];out=Core.parseIB(first);}
+   const first=sheets[wb.SheetNames[0]]||[];
+   const ib=Core.parseIB(first),full=Core.parseIBFull(first);
+   if(!out.records.length)out=ib;
+   if(full.trades.length){out.trades=full.trades;out.income=full.income;Object.assign(out.prices,ib.prices);}
    if(!out.records.length){alert('搵唔到供股記錄 檔案要係 IB 活動賬單，或者「供股記錄」試算表。');return}
    const key=r=>[r.date,r.symbol,r.amount.toFixed(2),r.shares.toFixed(6)].join('|');
    const seen=new Set(this.records.map(key));let added=0;
    out.records.forEach(r=>{r.id=Date.now()+'-'+Math.random().toString(36).slice(2,8);if(!seen.has(key(r))){this.records.push(r);seen.add(key(r));added++;}});
-   Object.assign(this.prices,out.prices);this.save();this.render();
+   Object.assign(this.prices,out.prices);
+   if(out.trades&&out.trades.length)this.trades=out.trades;
+   if(out.income&&out.income.length)this.income=out.income;
+   this.save();this.render();
    document.getElementById('status').innerText='匯入完成：新增 '+added+' 筆 · 本地讀取，唔會上傳';
   }catch(e){alert('讀唔到呢個檔案 試下用 Numbers 開一次再匯入。');}
   document.getElementById('file').value='';
@@ -198,6 +245,10 @@ const App={
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'供股記錄');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(priceRows),'現價');
+  const tradeRows=[['日期','股票代號','方向','股數','價格','金額','手續費','已實現損益','代碼']].concat([...this.trades].sort((a,b)=>a.date.localeCompare(b.date)).map(t=>[t.date,t.symbol,t.shares>=0?'買入':'賣出',t.shares,t.price,t.proceeds,t.fee,t.realized||0,t.code||'']));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(tradeRows),'全部交易');
+  const incomeRows=[['日期','類型','描述','金額']].concat([...this.income].sort((a,b)=>a.date.localeCompare(b.date)).map(x=>[x.date,x.type,x.desc,x.amount]));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(incomeRows),'現金流');
   XLSX.writeFile(wb,'供股記錄.xlsx');
  },
  toggleHide(){this.hide=!this.hide;try{localStorage.setItem('dca_hide',this.hide?'1':'0')}catch(e){}this.syncHide();this.render();},
