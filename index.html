@@ -108,7 +108,10 @@ const Core={
  parseTemplate(sheets){
   let recs=[],prices={},trades=[],income=[];
   Object.keys(sheets).forEach(name=>{
-   const rows=sheets[name];if(!rows.length)return;
+   const allRows=sheets[name];if(!allRows.length)return;
+   const hi=allRows.findIndex(r=>r.some(c=>['日期','股票代號','類型'].includes(String(c||'').trim())));
+   if(hi<0)return;
+   const rows=allRows.slice(hi);
    const head=rows[0].map(x=>String(x||'').trim());
    const idx=n=>head.indexOf(n);
    if(idx('股票代號')>=0&&idx('日期')>=0&&idx('供款金額')>=0){
