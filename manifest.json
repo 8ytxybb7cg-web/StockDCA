@@ -1,0 +1,11 @@
+{
+  "name": "供股記錄",
+  "short_name": "供股記錄",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#0f2439",
+  "theme_color": "#16324f",
+  "icons": [
+    { "src": "icon.png", "sizes": "1024x1024", "type": "image/png" }
+  ]
+}
