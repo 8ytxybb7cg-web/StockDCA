@@ -48,6 +48,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;text-align:left}input,s
 <h1>供股記錄</h1><div class="sub" id="status">本地記錄 · 唔會上傳</div>
 <div data-tab="home" class="on"><section class="hero"><div class="label">總市值（USD）</div><div class="big" id="totalValue">—</div>
 <div class="hero-grid"><div><span>累積成本</span><b id="totalCost">—</b></div><div><span>賺蝕</span><b id="totalPL">—</b></div><div><span>回報率</span><b id="totalPct">—</b></div></div></section>
+<section class="card"><h2>總回報拆解</h2><p class="hint">包括賣出咗嘅、股息同利息，先反映到用 SGOV 收息供股嘅真實回報。</p><div id="breakdown"></div></section>
 <section class="card"><h2>資產走勢</h2><p class="hint">累積成本由交易記錄計返；總市值每次匯入 IB 賬單記一個點。</p><div id="chart"></div><div class="chart-legend"><span><i style="background:#0e7c86"></i>總市值</span><span><i style="background:#9db4c8"></i>累積成本</span></div></section>
 <section class="card"><div class="rowbtns"><button class="btn btn2" onclick="App.pick()">匯入 IB 賬單／試算表</button><button class="btn btn2" onclick="App.refreshPrices(true)">更新現價</button><button class="btn btn2" onclick="App.exportXlsx()">匯出試算表</button></div><input type="file" id="file" accept=".numbers,.xlsx,.csv,.tsv" hidden><p class="hint" style="margin-top:12px">每月匯入 IB 活動賬單就最準：交易、股息、代扣稅、收市價自動抽齊。檔案只喺電話入面讀，唔會上傳。</p></section></div>
 
@@ -231,6 +232,13 @@ const App={
   document.getElementById('income').innerHTML=inc.length?inc.map(x=>`<div class="tx"><div><b>${this.esc(x.type)}</b> · ${this.esc(x.date)}<small>${this.esc(x.desc)}</small></div><b class="${x.amount>=0?'gain':'loss'}">${this.signed(x.amount)}</b></div>`).join(''):'<div class="empty">未有股息記錄，匯入 IB 賬單就會自動抽。</div>';
   const tr=[...this.trades].sort((a,b)=>b.date.localeCompare(a.date));
   document.getElementById('tradeCount').innerText=tr.length?('共 '+tr.length+' 筆，包括買入同賣出'):'';
+  const unreal=hs.reduce((a,h)=>a+h.pl,0);
+  const realized=hs.reduce((a,h)=>a+(h.realized||0),0);
+  const divNet=this.income.filter(x=>x.type==='股息'||x.type==='代扣稅').reduce((a,x)=>a+x.amount,0);
+  const intFee=this.income.filter(x=>x.type!=='股息'&&x.type!=='代扣稅').reduce((a,x)=>a+x.amount,0);
+  const totalRet=unreal+realized+divNet+intFee;
+  const brow=(label,v,bold)=>`<div class="tx"${bold?' style="border-top:2px solid var(--border);font-weight:800"':''}><div>${label}</div><b class="${v>=0?'gain':'loss'}">${this.signed(v)}</b></div>`;
+  document.getElementById('breakdown').innerHTML=brow('未實現賺蝕（而家持倉）',unreal)+brow('已實現損益（賣出咗嘅）',realized)+brow('股息淨額（股息減代扣稅）',divNet)+brow('利息減費用',intFee)+brow('總回報',totalRet,true);
   this.drawChart(hs);
   document.getElementById('trades').innerHTML=tr.length?tr.map(t=>`<div class="tx"><div><b>${this.esc(t.symbol)}</b> ${t.shares>=0?'買入':'賣出'} · ${this.esc(t.date)}<small>${Math.abs(t.shares).toFixed(4)} 股 · 價 ${this.money(t.price)}${t.fee?' · 手續費 '+this.money(t.fee):''}${t.realized?' · 已實現 '+this.signed(t.realized):''}</small></div><b>${this.signed(t.proceeds)}</b></div>`).join(''):'<div class="empty">未有交易記錄</div>';
  },
