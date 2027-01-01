@@ -110,7 +110,7 @@ const Core={
    const rows=sheets[name];if(!rows.length)return;
    const head=rows[0].map(x=>String(x||'').trim());
    const idx=n=>head.indexOf(n);
-   if(idx('股票代號')>=0&&idx('日期')>=0){
+   if(idx('股票代號')>=0&&idx('日期')>=0&&idx('供款金額')>=0){
     rows.slice(1).forEach(r=>{const sym=String(r[idx('股票代號')]||'').trim().toUpperCase();if(!sym)return;
      recs.push({date:String(r[idx('日期')]||'').slice(0,10),symbol:sym,amount:Core.num(r[idx('供款金額')]),price:Core.num(r[idx('買入價')]),shares:Core.num(r[idx('股數')]),fee:Core.num(r[idx('手續費')]),note:String(r[idx('備註')]||'')});});
    }
@@ -159,7 +159,7 @@ const Core={
 const App={
  records:[],prices:{},trades:[],income:[],hide:false,
  init(){
-  try{this.records=JSON.parse(localStorage.getItem('dca_records')||'[]');this.prices=JSON.parse(localStorage.getItem('dca_prices')||'{}');this.trades=JSON.parse(localStorage.getItem('dca_trades')||'[]');this.income=JSON.parse(localStorage.getItem('dca_income')||'[]');this.hide=localStorage.getItem('dca_hide')==='1';this.applyTheme(localStorage.getItem('dca_theme')||'#16324f',false);}catch(e){}
+  try{this.records=JSON.parse(localStorage.getItem('dca_records')||'[]').filter(r=>r.amount>0&&r.shares>0);this.prices=JSON.parse(localStorage.getItem('dca_prices')||'{}');this.trades=JSON.parse(localStorage.getItem('dca_trades')||'[]');this.income=JSON.parse(localStorage.getItem('dca_income')||'[]');this.hide=localStorage.getItem('dca_hide')==='1';this.applyTheme(localStorage.getItem('dca_theme')||'#16324f',false);}catch(e){}
   document.getElementById('fDate').value=new Date().toISOString().slice(0,10);
   document.getElementById('file').addEventListener('change',e=>this.importFile(e.target.files[0]));
   this.syncHide();this.render();
