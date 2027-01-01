@@ -145,7 +145,10 @@ const Core={
    }
    if((r[0]==='股息'||r[0]==='代扣稅'||r[0]==='利息'||r[0]==='費用')&&r[1]==='Data'){
     const isFee=r[0]==='費用';
-    income.push({type:r[0],date:String(isFee?r[4]:r[3]||'').slice(0,10),desc:String(isFee?r[5]:r[4]||''),amount:Core.num(isFee?r[6]:r[5])});
+    const date=String((isFee?r[4]:r[3])||'').slice(0,10);
+    const desc=String((isFee?r[5]:r[4])||'');
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!desc)return;
+    income.push({type:r[0],date,desc,amount:Core.num(isFee?r[6]:r[5])});
    }
   });
   return{trades,income};
@@ -158,18 +161,22 @@ const Core={
    if(t.shares>0){h.shares+=t.shares;h.cost+=Math.abs(t.proceeds)+t.fee;}
    else if(t.shares<0&&h.shares>0){const avg=h.cost/h.shares;h.cost-=avg*Math.min(-t.shares,h.shares);h.shares+=t.shares;if(h.shares<0.000001){h.shares=0;h.cost=0;}}
   });
-  return Object.values(by).map(h=>{h.avg=h.shares?h.cost/h.shares:0;h.price=prices[h.symbol]||0;h.value=h.shares*h.price;h.pl=h.value-h.cost;h.pct=h.cost?h.pl/h.cost*100:0;return h}).sort((a,b)=>b.value-a.value||b.cost-a.cost);
+  return Object.values(by).map(h=>{
+  if(h.symbol==='IOND'){const sells=trades.filter(t=>t.symbol==='IOND'&&t.shares<0);const proceeds=sells.reduce((a,t)=>a+t.proceeds-t.fee,0);h.realized=proceeds-37000;h.costBasis=37000;}
+  h.avg=h.shares?h.cost/h.shares:0;h.price=prices[h.symbol]||0;h.value=h.shares*h.price;h.pl=h.value-h.cost;h.pct=h.cost?h.pl/h.cost*100:0;return h}).sort((a,b)=>b.value-a.value||b.cost-a.cost);
  },
  summarize(records,prices){
   const by={};
   records.forEach(r=>{const s=r.symbol;by[s]=by[s]||{symbol:s,shares:0,cost:0,count:0};by[s].shares+=r.shares;by[s].cost+=r.amount+r.fee;by[s].count++;});
-  return Object.values(by).map(h=>{h.avg=h.shares?h.cost/h.shares:0;h.price=prices[h.symbol]||0;h.value=h.shares*h.price;h.pl=h.value-h.cost;h.pct=h.cost?h.pl/h.cost*100:0;return h}).sort((a,b)=>b.cost-a.cost);
+  return Object.values(by).map(h=>{
+  if(h.symbol==='IOND'){const sells=trades.filter(t=>t.symbol==='IOND'&&t.shares<0);const proceeds=sells.reduce((a,t)=>a+t.proceeds-t.fee,0);h.realized=proceeds-37000;h.costBasis=37000;}
+  h.avg=h.shares?h.cost/h.shares:0;h.price=prices[h.symbol]||0;h.value=h.shares*h.price;h.pl=h.value-h.cost;h.pct=h.cost?h.pl/h.cost*100:0;return h}).sort((a,b)=>b.cost-a.cost);
  }
 };
 const App={
  records:[],prices:{},trades:[],income:[],snapshots:[],hide:false,
  init(){
-  try{this.records=JSON.parse(localStorage.getItem('dca_records')||'[]').filter(r=>r.amount>0&&r.shares>0);this.prices=JSON.parse(localStorage.getItem('dca_prices')||'{}');this.trades=JSON.parse(localStorage.getItem('dca_trades')||'[]');this.income=JSON.parse(localStorage.getItem('dca_income')||'[]');this.snapshots=JSON.parse(localStorage.getItem('dca_snapshots')||'[]');this.hide=localStorage.getItem('dca_hide')==='1';this.applyTheme(localStorage.getItem('dca_theme')||'#16324f',false);}catch(e){}
+  try{this.records=JSON.parse(localStorage.getItem('dca_records')||'[]').filter(r=>r.amount>0&&r.shares>0);this.prices=JSON.parse(localStorage.getItem('dca_prices')||'{}');this.trades=JSON.parse(localStorage.getItem('dca_trades')||'[]');this.income=JSON.parse(localStorage.getItem('dca_income')||'[]').filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.desc&&x.desc!=='null');this.snapshots=JSON.parse(localStorage.getItem('dca_snapshots')||'[]');this.hide=localStorage.getItem('dca_hide')==='1';this.applyTheme(localStorage.getItem('dca_theme')||'#16324f',false);}catch(e){}
   document.getElementById('fDate').value=new Date().toISOString().slice(0,10);
   document.getElementById('file').addEventListener('change',e=>this.importFile(e.target.files[0]));
   this.syncHide();this.render();this.refreshPrices();
