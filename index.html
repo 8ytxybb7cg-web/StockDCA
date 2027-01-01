@@ -49,7 +49,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;text-align:left}input,s
 <div data-tab="home" class="on"><section class="hero"><div class="label">總市值（USD）</div><div class="big" id="totalValue">—</div>
 <div class="hero-grid"><div><span>累積成本</span><b id="totalCost">—</b></div><div><span>賺蝕</span><b id="totalPL">—</b></div><div><span>回報率</span><b id="totalPct">—</b></div></div></section>
 <section class="card"><h2>資產走勢</h2><p class="hint">累積成本由交易記錄計返；總市值每次匯入 IB 賬單記一個點。</p><div id="chart"></div><div class="chart-legend"><span><i style="background:#0e7c86"></i>總市值</span><span><i style="background:#9db4c8"></i>累積成本</span></div></section>
-<section class="card"><div class="rowbtns"><button class="btn btn2" onclick="App.pick()">匯入 IB 賬單／試算表</button><button class="btn btn2" onclick="App.exportXlsx()">匯出試算表</button></div><input type="file" id="file" accept=".numbers,.xlsx,.csv,.tsv" hidden><p class="hint" style="margin-top:12px">每月匯入 IB 活動賬單就最準：交易、股息、代扣稅、收市價自動抽齊。檔案只喺電話入面讀，唔會上傳。</p></section></div>
+<section class="card"><div class="rowbtns"><button class="btn btn2" onclick="App.pick()">匯入 IB 賬單／試算表</button><button class="btn btn2" onclick="App.refreshPrices(true)">更新現價</button><button class="btn btn2" onclick="App.exportXlsx()">匯出試算表</button></div><input type="file" id="file" accept=".numbers,.xlsx,.csv,.tsv" hidden><p class="hint" style="margin-top:12px">每月匯入 IB 活動賬單就最準：交易、股息、代扣稅、收市價自動抽齊。檔案只喺電話入面讀，唔會上傳。</p></section></div>
 
 
 <div data-tab="holdings"><section class="card"><h2>持倉同賺蝕</h2><p class="hint">現價可以隨時改，改完即刻重計市值同賺蝕。</p><div id="holdings"></div></section></div>
@@ -171,8 +171,30 @@ const App={
   try{this.records=JSON.parse(localStorage.getItem('dca_records')||'[]').filter(r=>r.amount>0&&r.shares>0);this.prices=JSON.parse(localStorage.getItem('dca_prices')||'{}');this.trades=JSON.parse(localStorage.getItem('dca_trades')||'[]');this.income=JSON.parse(localStorage.getItem('dca_income')||'[]');this.snapshots=JSON.parse(localStorage.getItem('dca_snapshots')||'[]');this.hide=localStorage.getItem('dca_hide')==='1';this.applyTheme(localStorage.getItem('dca_theme')||'#16324f',false);}catch(e){}
   document.getElementById('fDate').value=new Date().toISOString().slice(0,10);
   document.getElementById('file').addEventListener('change',e=>this.importFile(e.target.files[0]));
-  this.syncHide();this.render();
+  this.syncHide();this.render();this.refreshPrices();
   const dots=document.getElementById('loadDots');for(let i=0;i<17;i++){const d=document.createElement('i');const sz=4+Math.min(i,16-i)*1.05;d.style.width=sz+'px';d.style.height=sz+'px';d.style.animationDelay=(i*0.07)+'s';dots.appendChild(d);}setTimeout(()=>document.getElementById('intro').classList.add('done'),1150);
+ },
+ async refreshPrices(force){
+  const last=Number(localStorage.getItem('dca_price_time')||0);
+  if(!force&&Date.now()-last<15*60*1000)return;
+  const map={CNDX:'CNDX.L',SPYL:'SPYL.L'};
+  const syms=[...new Set(this.trades.map(t=>t.symbol).concat(this.records.map(r=>r.symbol)))].filter(x=>x);
+  if(!syms.length)return;
+  let updated=0;
+  await Promise.all(syms.map(async sym=>{
+   const y=map[sym]||sym;
+   const url='https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(y)+'?range=1d&interval=1d';
+   for(const u of [url,'https://api.allorigins.win/raw?url='+encodeURIComponent(url)]){
+    try{
+     const res=await fetch(u);if(!res.ok)continue;
+     const j=await res.json();const meta=j&&j.chart&&j.chart.result&&j.chart.result[0]&&j.chart.result[0].meta;
+     const p=meta&&Number(meta.regularMarketPrice);
+     if(p>0&&(meta.currency==='USD'||!meta.currency)){this.prices[sym]=p;updated++;return;}
+    }catch(e){}
+   }
+  }));
+  if(updated){localStorage.setItem('dca_price_time',String(Date.now()));this.save();this.render();
+   document.getElementById('status').innerText='現價已更新（'+updated+' 隻 · '+new Date().toLocaleTimeString('zh-HK',{hour:'2-digit',minute:'2-digit'})+'）· 本地記錄，唔會上傳';}
  },
  tab(name,btn){document.querySelectorAll('[data-tab]').forEach(el=>el.classList.toggle('on',el.dataset.tab===name));document.querySelectorAll('.tabbar button').forEach(b=>b.classList.toggle('on',b===btn));window.scrollTo(0,0);},
  toggleManual(){const p=document.getElementById('manualPanel');p.hidden=!p.hidden;document.getElementById('manualToggle').innerText=p.hidden?'展開輸入面板':'收埋輸入面板';},
@@ -291,7 +313,7 @@ const App={
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(incomeRows),'現金流');
   XLSX.writeFile(wb,'供股記錄.xlsx');
  },
- toggleHide(){this.hide=!this.hide;try{localStorage.setItem('dca_hide',this.hide?'1':'0')}catch(e){}this.syncHide();this.render();},
+ toggleHide(){this.hide=!this.hide;try{localStorage.setItem('dca_hide',this.hide?'1':'0')}catch(e){}this.syncHide();this.render();this.refreshPrices();},
  syncHide(){document.getElementById('slash').hidden=!this.hide;},
  toggleTheme(){const p=document.getElementById('themePanel');p.hidden=!p.hidden;},
  applyTheme(hex,save){
