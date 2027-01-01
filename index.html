@@ -50,6 +50,12 @@ input[type=date]{-webkit-appearance:none;appearance:none;text-align:left}input,s
 <div class="hero-grid"><div><span>累積成本</span><b id="totalCost">—</b></div><div><span>賺蝕</span><b id="totalPL">—</b></div><div><span>回報率</span><b id="totalPct">—</b></div></div></section>
 <section class="card"><h2>資產走勢</h2><p class="hint">累積成本由交易記錄計返；總市值每次匯入 IB 賬單記一個點。</p><div id="chart"></div><div class="chart-legend"><span><i style="background:#0e7c86"></i>總市值</span><span><i style="background:#9db4c8"></i>累積成本</span></div></section>
 <section class="card"><div class="rowbtns"><button class="btn btn2" onclick="App.pick()">匯入 IB 賬單／試算表</button><button class="btn btn2" onclick="App.exportXlsx()">匯出試算表</button></div><input type="file" id="file" accept=".numbers,.xlsx,.csv,.tsv" hidden><p class="hint" style="margin-top:12px">每月匯入 IB 活動賬單就最準：交易、股息、代扣稅、收市價自動抽齊。檔案只喺電話入面讀，唔會上傳。</p></section></div>
+
+
+<div data-tab="holdings"><section class="card"><h2>持倉同賺蝕</h2><p class="hint">現價可以隨時改，改完即刻重計市值同賺蝕。</p><div id="holdings"></div></section></div>
+<div data-tab="income"><section class="card"><h2>股息、代扣稅同其他現金流</h2><p class="hint" id="incomeSummary"></p><div id="income"></div></section></div>
+<div data-tab="trades"><section class="card"><h2>全部交易</h2><p class="hint" id="tradeCount"></p><div id="trades"></div></section></div>
+
 <div data-tab="dca"><section class="card"><h2>手動補一筆</h2><button class="btn btn2" id="manualToggle" onclick="App.toggleManual()">展開輸入面板</button><div id="manualPanel" hidden><p class="hint">每月供完入一筆。供款金額、買入價、股數三樣入兩樣就夠，第三樣會自動計；手續費會計入成本。</p>
 <div class="grid">
 <label>日期<input type="date" id="fDate"></label>
@@ -60,12 +66,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;text-align:left}input,s
 <label>手續費 USD<input type="number" id="fFee" inputmode="decimal" placeholder="1.70"></label>
 </div>
 <label style="margin-top:12px">備註<input id="fNote" placeholder="例如 每月定投"></label>
-<button class="btn" onclick="App.add()">加入記錄</button></div></section>
-
-<div data-tab="holdings"><section class="card"><h2>持倉同賺蝕</h2><p class="hint">現價可以隨時改，改完即刻重計市值同賺蝕。</p><div id="holdings"></div></section></div>
-<div data-tab="income"><section class="card"><h2>股息、代扣稅同其他現金流</h2><p class="hint" id="incomeSummary"></p><div id="income"></div></section></div>
-<div data-tab="trades"><section class="card"><h2>全部交易</h2><p class="hint" id="tradeCount"></p><div id="trades"></div></section></div>
-<section class="card"><h2>供股記錄</h2><p class="hint" id="count"></p><div id="records"></div></section></div>
+<button class="btn" onclick="App.add()">加入記錄</button></div></section><section class="card"><h2>供股記錄</h2><p class="hint" id="count"></p><div id="records"></div></section></div>
 </main>
 <nav class="tabbar"><button class="on" onclick="App.tab('home',this)">總覽</button><button onclick="App.tab('holdings',this)">持倉</button><button onclick="App.tab('income',this)">現金流</button><button onclick="App.tab('trades',this)">交易</button><button onclick="App.tab('dca',this)">供股</button></nav>
 <script>
