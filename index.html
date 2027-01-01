@@ -239,7 +239,7 @@ const App={
    if(out.trades&&out.trades.length)this.trades=out.trades;
    if(out.income&&out.income.length)this.income=out.income;
    this.save();this.render();
-   document.getElementById('status').innerText='匯入完成：新增 '+added+' 筆 · 本地讀取，唔會上傳';
+   document.getElementById('status').innerText='匯入完成：供股新增 '+added+' 筆 · 交易 '+this.trades.length+' 筆 · 現金流 '+this.income.length+' 筆 · 本地讀取，唔會上傳';
   }catch(e){alert('讀唔到呢個檔案 試下用 Numbers 開一次再匯入。');}
   document.getElementById('file').value='';
  },
